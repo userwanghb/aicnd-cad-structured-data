@@ -44,5 +44,5 @@ curl "$BASE_URL/chat/completions" \
 
 ## 在线演示
 
-- 演示页：<部署后填入 URL，例如 https://aicnd.xyz/demo/cad-structured-data/>
+- 演示页：https://userwanghb.github.io/aicnd-cad-structured-data/
 - 个人主页与项目介绍：https://aicnd.xyz
