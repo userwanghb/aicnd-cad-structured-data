@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aicnd · AI 填结构化工程数据演示</title>
+<style>
+  :root{--bg:#eef2f7;--card:#fff;--ink:#17233b;--muted:#64748b;--line:#dbe4f0;--brand:#4f46e5;--brand2:#2563eb;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(160deg,#e8eef7,#f6f8fc 55%,#eef2ff);color:var(--ink)}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 18px 48px}
+  .hero{padding:10px 4px 20px}.eyebrow{color:var(--brand);font-weight:700;letter-spacing:.08em;font-size:13px}
+  h1{margin:8px 0;font-size:clamp(26px,4vw,40px)} .sub{color:var(--muted);line-height:1.7;max-width:820px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 8px 28px rgba(30,41,59,.06)}
+  label{display:block;font-weight:700;margin:14px 0 6px} label:first-child{margin-top:0}
+  textarea,input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit;background:#fbfdff;color:var(--ink)}
+  textarea{min-height:132px;resize:vertical;line-height:1.6}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  button{border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}
+  .primary{background:linear-gradient(90deg,var(--brand),var(--brand2));color:#fff}.ghost{background:#eef2ff;color:var(--brand)}
+  .hint{color:var(--muted);font-size:13px;line-height:1.6}
+  pre{margin:0;background:#0f172a;color:#dbeafe;border-radius:12px;padding:14px;overflow:auto;min-height:260px;line-height:1.55;font-size:13px}
+  ul{margin:8px 0 0;padding-left:20px;line-height:1.8}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}@media(max-width:820px){.steps{grid-template-columns:1fr}}
+  .step{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}.step b{color:var(--brand)}
+  details{margin-top:14px}summary{cursor:pointer;font-weight:700;color:var(--brand)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="hero">
+    <div class="eyebrow">AICND · 确定性工程工具箱</div>
+    <h1>AI 填结构化工程数据</h1>
+    <p class="sub">把自然语言工程需求交给大模型抽取为结构化 JSON，再由确定性脚本做字段、单位与取值范围门禁。模型负责理解，脚本负责把关；门禁不通过的数据不会进入后续 CAD 出图流程。</p>
+  </section>
+
+  <section class="steps">
+    <div class="step"><b>1 · 模型抽取</b><br><span class="hint">OpenAI 兼容接口，提示词限定 JSON Schema。</span></div>
+    <div class="step"><b>2 · 确定性门禁</b><br><span class="hint">必填、类型、单位、范围逐项校验。</span></div>
+    <div class="step"><b>3 · 下游出图</b><br><span class="hint">通过后才交给 DXF / 图表生成脚本。</span></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <label for="prompt">工程需求（可直接改）</label>
+      <textarea id="prompt">新建一栋6层框架结构住宅，层高3.0m，柱网7.5m×6.0m，抗震设防烈度7度，混凝土C30，钢筋HRB400，需要生成结构平面图和柱表。</textarea>
+      <div class="row">
+        <button class="primary" id="modelBtn" type="button">调用模型解析</button>
+        <button class="ghost" id="localBtn" type="button">本地规则演示</button>
+        <button class="ghost" id="copyBtn" type="button">复制 JSON</button>
+      </div>
+      <p class="hint" id="status">未配置模型时，可先点「本地规则演示」看完整数据流；配置任意 OpenAI 兼容接口后，「调用模型解析」会真实请求模型。</p>
+      <details>
+        <summary>模型接入配置（Key 只留在你的浏览器）</summary>
+        <label for="baseUrl">Base URL</label>
+        <input id="baseUrl" placeholder="https://api.example.com/v1" autocomplete="off">
+        <label for="model">模型名</label>
+        <input id="model" placeholder="例如 gpt-4o-mini / deepseek-chat" autocomplete="off">
+        <label for="apiKey">API Key</label>
+        <input id="apiKey" type="password" placeholder="只用于本次浏览器直连，不上传本站服务器" autocomplete="off">
+        <p class="hint">正式部署时建议把 Key 放服务端环境变量，并由后端代理调用、限流与审计；本演示页不保存 Key。</p>
+      </details>
+    </div>
+
+    <div class="card">
+      <label>结构化结果 JSON</label>
+      <pre id="output">点击左侧按钮开始。</pre>
+      <label>确定性门禁</label>
+      <ul id="gates"><li class="hint">尚无结果。</li></ul>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const schemaHint = {
+  project_type:"string|null", structure_type:"string|null", floors:"number|null",
+  story_height_m:"number|null", grid_x_m:"number|null", grid_y_m:"number|null",
+  seismic_intensity:"number|null", concrete_grade:"string|null", rebar_grade:"string|null",
+  outputs:"string[]"
+};
+function localParse(text){
+  const num = re => { const m = text.match(re); return m ? Number(m[1]) : null; };
+  const grid = text.match(/柱网\s*(\d+(?:\.\d+)?)\s*m?\s*[×xX*]\s*(\d+(?:\.\d+)?)\s*m?/);
+  const outputs = [];
+  if(/结构平面图|平面图/.test(text)) outputs.push("结构平面图");
+  if(/柱表/.test(text)) outputs.push("柱表");
+  if(/梁表/.test(text)) outputs.push("梁表");
+  if(/基础图/.test(text)) outputs.push("基础图");
+  return {
+    project_type:/住宅/.test(text)?"住宅":(/办公/.test(text)?"办公":null),
+    structure_type:/框架/.test(text)?"框架结构":(/剪力墙/.test(text)?"剪力墙结构":null),
+    floors:num(/(\d+)\s*层/),
+    story_height_m:num(/层高\s*(\d+(?:\.\d+)?)\s*m/),
+    grid_x_m:grid?Number(grid[1]):null,
+    grid_y_m:grid?Number(grid[2]):null,
+    seismic_intensity:num(/烈度\s*(\d+(?:\.\d+)?)\s*度/),
+    concrete_grade:(text.match(/C\d{2}/i)||[null])[0]?.toUpperCase() ?? null,
+    rebar_grade:(text.match(/HRB\d{3}/i)||[null])[0]?.toUpperCase() ?? null,
+    outputs
+  };
+}
+function gates(d){
+  const checks = [
+    ["结构类型已识别", !!d.structure_type],
+    ["层数为正整数", Number.isInteger(d.floors) && d.floors > 0],
+    ["层高在 2.2–6.0 m", d.story_height_m >= 2.2 && d.story_height_m <= 6],
+    ["柱网尺寸为正数", d.grid_x_m > 0 && d.grid_y_m > 0],
+    ["抗震设防烈度在 6–9 度", d.seismic_intensity >= 6 && d.seismic_intensity <= 9],
+    ["混凝土等级格式正确", /^C\d{2}$/.test(d.concrete_grade || "")],
+    ["钢筋等级格式正确", /^HRB\d{3}$/.test(d.rebar_grade || "")],
+    ["至少指定一种成果", Array.isArray(d.outputs) && d.outputs.length > 0]
+  ];
+  $("gates").innerHTML = checks.map(([name,ok]) =>
+    `<li class="${ok?"ok":"bad"}">${ok?"✓":"✕"} ${name}</li>`).join("") +
+    `<li class="${checks.every(c=>c[1])?"ok":"warn"}">${checks.every(c=>c[1])?"全部通过，可进入下游出图。":"存在未通过项，已拦截，不进入出图。"}</li>`;
+}
+function show(data, source){
+  $("output").textContent = JSON.stringify(data, null, 2);
+  gates(data);
+  $("status").textContent = source;
+}
+$("localBtn").onclick = () => show(localParse($("prompt").value), "本地规则演示完成（未调用模型）。");
+$("copyBtn").onclick = async () => {
+  await navigator.clipboard.writeText($("output").textContent);
+  $("status").textContent = "JSON 已复制。";
+};
+$("modelBtn").onclick = async () => {
+  const base = $("baseUrl").value.trim().replace(/\/$/,"");
+  const model = $("model").value.trim();
+  const key = $("apiKey").value.trim();
+  if(!base || !model || !key){
+    $("status").textContent = "请先展开「模型接入配置」，填写 Base URL、模型名和 API Key；或先用本地规则演示。";
+    return;
+  }
+  $("status").textContent = "正在调用模型…";
+  try{
+    const resp = await fetch(base + "/chat/completions", {
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer " + key},
+      body:JSON.stringify({
+        model, temperature:0,
+        messages:[
+          {role:"system",content:"你是工程数据抽取器。只输出 JSON，不要解释。字段与类型：" + JSON.stringify(schemaHint) + "。无法确定的字段填 null，outputs 填字符串数组。"},
+          {role:"user",content:$("prompt").value}
+        ]
+      })
+    });
+    if(!resp.ok) throw new Error("HTTP " + resp.status);
+    const json = await resp.json();
+    const content = json.choices?.[0]?.message?.content || "";
+    const data = JSON.parse(content.replace(/^```json\s*|\s*```$/g,""));
+    show(data, "模型调用完成，结果已过确定性门禁校验。");
+  }catch(e){
+    $("status").textContent = "模型调用失败：" + e.message + "。请检查 Base URL、模型名、Key 与接口跨域设置。";
+  }
+};
+show(localParse($("prompt").value), "已用示例需求跑通本地演示；配置模型后可真实调用。");
+</script>
+</body>
+</html>
